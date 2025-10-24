@@ -5,6 +5,7 @@ import KitchenView from "./pages/KitchenView";
 import MenuManagement from "./pages/MenuManagement"; // จะสร้างในอนาคต
 import TableManagement from "./pages/TableManagement"; // จะสร้างในอนาคต
 import BillManagement from "./pages/BillManagement"; // จะสร้างในอนาคต
+import SalesReport from './pages/SalesReport';
 
 function App() {
   return (
@@ -32,6 +33,7 @@ function App() {
               <Link to="/reports/sales" className="hover:text-blue-200">
                 รายงาน
               </Link>
+              
             </div>
           </div>
         </nav>
@@ -44,6 +46,7 @@ function App() {
             <Route path="/admin/menu" element={<MenuManagement />} />
             <Route path="/admin/tables" element={<TableManagement />} />
             <Route path="/bill/:orderId" element={<BillManagement />} />
+            <Route path="/reports/sales" element={<SalesReport />} />
             {/* เพิ่ม routes สำหรับ Login, Register และอื่นๆ ในอนาคต */}
           </Routes>
         </main>
