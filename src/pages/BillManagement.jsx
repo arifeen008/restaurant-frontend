@@ -1,55 +1,58 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import apiClient from "../apiClient";
+import Swal from "sweetalert2"; // <-- 1. Import Swal
 
 function BillManagement() {
   const { orderId } = useParams();
   const navigate = useNavigate();
 
-  // State หลัก
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  // เราจะไม่ใช้ setError แล้ว แต่จะยิง Swal ทันที
+  // const [error, setError] = useState(null);
 
-  // State สำหรับการชำระเงิน
   const [discount, setDiscount] = useState(0);
-  const [paymentMethod, setPaymentMethod] = useState("cash"); // ค่าเริ่มต้นเป็นเงินสด
+  const [paymentMethod, setPaymentMethod] = useState("cash");
   const [transactionRef, setTransactionRef] = useState("");
 
-  // โหลดข้อมูลออเดอร์เมื่อเปิดหน้า
   useEffect(() => {
     fetchOrderDetails();
   }, [orderId]);
 
-  /**
-   * ดึงข้อมูลออเดอร์จาก API
-   */
   const fetchOrderDetails = async () => {
     try {
       setLoading(true);
       const response = await apiClient.get(`/orders/${orderId}`);
       setOrder(response.data);
-      // ตั้งค่าส่วนลดเริ่มต้นจากข้อมูลที่ดึงมา (ถ้ามี)
       setDiscount(parseFloat(response.data.discount || 0));
-      setError(null);
     } catch (err) {
       console.error("Error fetching order details:", err);
-      setError("ไม่สามารถโหลดรายละเอียดออเดอร์ได้");
       if (err.response && err.response.status === 404) {
-        alert("ไม่พบออเดอร์นี้");
-        navigate("/"); // กลับไปหน้าหลัก
+        // 2. Alert (Error)
+        Swal.fire({
+          title: "ไม่พบข้อมูล",
+          text: "ไม่พบออเดอร์ที่คุณกำลังค้นหา",
+          icon: "error",
+          confirmButtonText: "กลับหน้าหลัก",
+        }).then(() => {
+          navigate("/");
+        });
+      } else {
+        Swal.fire({
+          title: "เกิดข้อผิดพลาด",
+          text: "ไม่สามารถโหลดรายละเอียดออเดอร์ได้",
+          icon: "error",
+        });
       }
     } finally {
       setLoading(false);
     }
   };
 
-  /**
-   * จัดการการชำระเงิน (Checkout)
-   */
   const handleCheckout = async () => {
     if (!order || order.status === "paid" || order.status === "cancelled") {
-      alert("ออเดอร์นี้ไม่สามารถชำระเงินได้");
+      Swal.fire("ไม่สามารถชำระเงินได้", "ออเดอร์นี้ถูกปิดไปแล้ว", "info");
       return;
     }
 
@@ -57,101 +60,152 @@ function BillManagement() {
       order.items.reduce((sum, item) => sum + item.price * item.quantity, 0) -
       discount;
 
-    if (
-      window.confirm(
-        `ยืนยันการชำระเงิน ${netAmount.toFixed(
-          2
-        )} บาท ด้วย "${paymentMethod}" ?`
-      )
-    ) {
-      try {
-        setLoading(true);
-        // ส่งข้อมูลการชำระเงินไปที่ API
-        await apiClient.post(`/orders/${orderId}/checkout`, {
-          discount: discount,
-          payment_method: paymentMethod,
-          transaction_ref: paymentMethod !== "cash" ? transactionRef : null,
-        });
+    // 3. Confirm (Checkout)
+    Swal.fire({
+      title: "ยืนยันการชำระเงิน?",
+      text: `ยอดรวมสุทธิ ${netAmount.toFixed(2)} บาท ด้วย "${paymentMethod}"`,
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonText: "ยืนยัน",
+      cancelButtonText: "ยกเลิก",
+    }).then(async (result) => {
+      if (result.isConfirmed) {
+        try {
+          setLoading(true);
+          await apiClient.post(`/orders/${orderId}/checkout`, {
+            discount: discount,
+            payment_method: paymentMethod,
+            transaction_ref: paymentMethod !== "cash" ? transactionRef : null,
+          });
 
-        alert("ชำระเงินสำเร็จ!");
-        navigate("/"); // กลับหน้าแดชบอร์ด
-      } catch (err) {
-        console.error("Error during checkout:", err);
-        setError(
-          "เกิดข้อผิดพลาดในการชำระเงิน: " +
-            (err.response?.data?.message || err.message)
-        );
-      } finally {
-        setLoading(false);
+          // 4. Alert (Success)
+          await Swal.fire({
+            title: "ชำระเงินสำเร็จ!",
+            icon: "success",
+            timer: 2000,
+            showConfirmButton: false,
+          });
+          navigate("/"); // กลับหน้าแดชบอร์ด
+        } catch (err) {
+          console.error("Error during checkout:", err);
+          // 5. Alert (Error)
+          Swal.fire({
+            title: "เกิดข้อผิดพลาด!",
+            text:
+              "เกิดข้อผิดพลาดในการชำระเงิน: " +
+              (err.response?.data?.message || err.message),
+            icon: "error",
+          });
+        } finally {
+          setLoading(false);
+        }
       }
-    }
+    });
   };
 
-  /**
-   * จัดการการยกเลิกออเดอร์
-   */
   const handleCancelOrder = async () => {
     if (!order || order.status === "paid" || order.status === "cancelled") {
-      alert("ออเดอร์นี้ไม่สามารถยกเลิกได้");
+      Swal.fire("ไม่สามารถยกเลิกได้", "ออเดอร์นี้ถูกปิดไปแล้ว", "info");
       return;
     }
-    if (
-      window.confirm(
-        `คุณแน่ใจหรือไม่ที่จะยกเลิกออเดอร์ ID: ${order.id} โต๊ะ ${order.table.name}?`
-      )
-    ) {
-      try {
-        setLoading(true);
-        await apiClient.post(`/orders/${orderId}/cancel`);
-        alert("ออเดอร์ถูกยกเลิกแล้ว!");
-        navigate("/");
-      } catch (err) {
-        console.error("Error cancelling order:", err);
-        setError(
-          "เกิดข้อผิดพลาดในการยกเลิกออเดอร์: " +
-            (err.response?.data?.message || err.message)
-        );
-      } finally {
-        setLoading(false);
+
+    // 6. Confirm (Cancel Order)
+    Swal.fire({
+      title: "ยืนยันการยกเลิกออเดอร์?",
+      text: `คุณต้องการยกเลิกออเดอร์ ID: ${order.id} โต๊ะ ${order.table.name} ใช่หรือไม่?`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#d33",
+      cancelButtonColor: "#3085d6",
+      confirmButtonText: "ใช่, ยกเลิกเลย",
+      cancelButtonText: "ไม่",
+    }).then(async (result) => {
+      if (result.isConfirmed) {
+        try {
+          setLoading(true);
+          await apiClient.post(`/orders/${orderId}/cancel`);
+
+          // 7. Alert (Success)
+          await Swal.fire({
+            title: "ยกเลิกออเดอร์แล้ว",
+            icon: "success",
+            timer: 2000,
+            showConfirmButton: false,
+          });
+          navigate("/");
+        } catch (err) {
+          console.error("Error cancelling order:", err);
+          // 8. Alert (Error)
+          Swal.fire({
+            title: "เกิดข้อผิดพลาด!",
+            text:
+              "เกิดข้อผิดพลาดในการยกเลิกออเดอร์: " +
+              (err.response?.data?.message || err.message),
+            icon: "error",
+          });
+        } finally {
+          setLoading(false);
+        }
       }
-    }
+    });
   };
 
-  /**
-   * จัดการการลบรายการอาหารออกจากออเดอร์
-   */
   const handleRemoveOrderItem = async (orderItemId, itemName) => {
-    if (!window.confirm(`คุณแน่ใจที่จะลบรายการ "${itemName}"?`)) return;
-    try {
-      setLoading(true);
-      await apiClient.delete(`/order-items/${orderItemId}`);
-      alert("ลบรายการอาหารสำเร็จ!");
-      fetchOrderDetails(); // โหลดข้อมูลออเดอร์ใหม่เพื่ออัปเดตบิล
-    } catch (err) {
-      console.error("Error removing order item:", err);
-      setError(
-        "ไม่สามารถลบรายการอาหารได้: " +
-          (err.response?.data?.message || err.message)
-      );
-    } finally {
-      setLoading(false);
-    }
+    // 9. Confirm (Delete Item)
+    Swal.fire({
+      title: "ลบรายการอาหาร?",
+      text: `คุณแน่ใจที่จะลบ "${itemName}" ออกจากบิล?`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#d33",
+      cancelButtonColor: "#3085d6",
+      confirmButtonText: "ใช่, ลบเลย",
+      cancelButtonText: "ไม่",
+    }).then(async (result) => {
+      if (result.isConfirmed) {
+        try {
+          setLoading(true);
+          await apiClient.delete(`/order-items/${orderItemId}`);
+
+          // 10. Alert (Success)
+          Swal.fire({
+            title: "ลบรายการสำเร็จ!",
+            icon: "success",
+            toast: true, // แสดงแบบ popup เล็กๆ
+            position: "top-end",
+            timer: 2000,
+            showConfirmButton: false,
+          });
+          fetchOrderDetails(); // โหลดข้อมูลออเดอร์ใหม่
+        } catch (err) {
+          console.error("Error removing order item:", err);
+          // 11. Alert (Error)
+          Swal.fire({
+            title: "ลบไม่สำเร็จ!",
+            text:
+              "ไม่สามารถลบรายการอาหารได้: " +
+              (err.response?.data?.message || err.message),
+            icon: "error",
+          });
+        } finally {
+          setLoading(false);
+        }
+      }
+    });
   };
 
-  // --- ส่วนแสดงผล (Render) ---
-
+  // ... (ส่วน Render JSX เหมือนเดิมเป๊ะ) ...
+  // (โค้ดส่วน JSX ทั้งหมดของคุณที่นี่)
   if (loading && !order)
     return (
       <div className="text-center text-xl p-8">
         กำลังโหลดรายละเอียดออเดอร์...
       </div>
     );
-  if (error)
-    return <div className="text-center text-xl text-red-600 p-8">{error}</div>;
+  // if (error) ... (เราไม่ใช้ state error แล้ว)
   if (!order)
     return <div className="text-center text-xl p-8">ไม่พบข้อมูลออเดอร์</div>;
 
-  // คำนวณยอดต่างๆ
   const totalAmount = order.items.reduce(
     (sum, item) => sum + item.price * item.quantity,
     0
@@ -160,7 +214,6 @@ function BillManagement() {
   const isPaid = order.status === "paid";
   const isCancelled = order.status === "cancelled";
 
-  // Function ช่วยแสดงสถานะรายการอาหาร
   const renderItemStatus = (status) => {
     switch (status) {
       case "pending":
@@ -258,7 +311,6 @@ function BillManagement() {
               <span className="font-bold text-gray-800">
                 {(item.price * item.quantity).toFixed(2)} บาท
               </span>
-              {/* ปุ่มลบ จะแสดงเมื่อ: ยังไม่จ่ายเงิน, ยังไม่ยกเลิก, และอาหารยังไม่เข้าครัว (pending) */}
               {!isPaid && !isCancelled && item.status === "pending" && (
                 <button
                   onClick={() =>
@@ -284,7 +336,6 @@ function BillManagement() {
         </div>
         <div className="flex justify-between items-center text-xl font-medium text-gray-800 mb-2">
           <span>ส่วนลด:</span>
-          {/* ถ้ายังไม่จ่ายเงิน ให้เป็น Input, ถ้าจ่ายแล้ว ให้เป็น Text */}
           {!isPaid && !isCancelled ? (
             <input
               type="number"
@@ -307,14 +358,13 @@ function BillManagement() {
         </div>
       </div>
 
-      {/* ส่วนเลือกการชำระเงิน (แสดงเมื่อยังไม่จ่าย/ไม่ยกเลิก) */}
+      {/* ส่วนเลือกการชำระเงิน */}
       {!isPaid && !isCancelled && (
         <div className="mb-6">
           <h3 className="text-xl font-semibold mb-3 text-gray-800">
             วิธีการชำระเงิน
           </h3>
           <div className="flex flex-wrap gap-3">
-            {/* รายการ Payment Methods */}
             {[
               { value: "cash", label: "เงินสด" },
               { value: "qr_promptpay", label: "QR PromptPay" },
@@ -343,7 +393,6 @@ function BillManagement() {
             ))}
           </div>
 
-          {/* ช่องกรอก Transaction Ref (ถ้าไม่ใช่เงินสด) */}
           {paymentMethod !== "cash" && (
             <div className="mt-4">
               <label
@@ -366,7 +415,7 @@ function BillManagement() {
         </div>
       )}
 
-      {/* ปุ่ม Actions (แสดงเมื่อยังไม่จ่าย/ไม่ยกเลิก) */}
+      {/* ปุ่ม Actions */}
       {!isPaid && !isCancelled && (
         <div className="space-y-3">
           <div className="flex space-x-4">
@@ -395,7 +444,7 @@ function BillManagement() {
         </div>
       )}
 
-      {/* ปุ่มกลับหน้าหลัก (แสดงเสมอ) */}
+      {/* ปุ่มกลับหน้าหลัก */}
       <button
         onClick={() => navigate("/")}
         className="mt-4 w-full py-3 px-6 bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold rounded-md shadow-sm transition-colors duration-200"

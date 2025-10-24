@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import apiClient from "../apiClient";
+import Swal from "sweetalert2";
 
 function OrderPlacement() {
   const { tableId } = useParams();
@@ -105,7 +106,8 @@ function OrderPlacement() {
 
   const submitOrder = async () => {
     if (cart.length === 0) {
-      alert("กรุณาเลือกรายการอาหาร");
+      // Alert (Warning)
+      Swal.fire("ตะกร้าว่าง", "กรุณาเลือกรายการอาหารก่อน", "warning");
       return;
     }
 
@@ -113,14 +115,14 @@ function OrderPlacement() {
     const newItems = cart.filter((item) => !item.order_item_id);
 
     if (newItems.length === 0 && tableInfo?.current_order) {
-      alert("ไม่มีรายการอาหารใหม่ที่ต้องการเพิ่ม");
+      // Alert (Info)
+      Swal.fire("ไม่มีรายการใหม่", "คุณยังไม่ได้เพิ่มรายการอาหารใหม่", "info");
       return;
     }
 
-    // เตรียมข้อมูลสำหรับส่ง
     const orderData = {
       table_id: tableId,
-      user_id: 1, // TODO: เปลี่ยนเป็น User ที่ Login แล้ว
+      user_id: 1, // TODO: แก้เป็น User ที่ Login
       items: newItems.map((item) => ({
         menu_item_id: item.menu_item_id,
         quantity: item.quantity,
@@ -131,25 +133,34 @@ function OrderPlacement() {
     try {
       setLoading(true);
       let response;
-      if (tableInfo?.current_order) {
-        // ถ้ามีออเดอร์อยู่แล้ว ให้ใช้ /api/orders/{order}/add-items (ซึ่งเราจะจัดการใน store method ของ OrderController)
-        // OrderController จะเช็คเองว่าถ้ามีออเดอร์อยู่แล้วให้เพิ่มรายการแทน
-        response = await apiClient.post(`/orders`, orderData);
-        alert("เพิ่มรายการอาหารสำเร็จ!");
-      } else {
-        // สร้างออเดอร์ใหม่
-        response = await apiClient.post("/orders", orderData);
-        alert("ส่งออเดอร์สำเร็จ!");
-      }
+      const isNewOrder = !tableInfo?.current_order;
+
+      response = await apiClient.post("/orders", orderData);
+
+      // Alert (Success)
+      Swal.fire({
+        title: isNewOrder ? "ส่งออเดอร์สำเร็จ!" : "เพิ่มรายการอาหารสำเร็จ!",
+        icon: "success",
+        timer: 2000,
+        showConfirmButton: false,
+      });
 
       // refresh ข้อมูลออเดอร์หลังจากส่ง
-      fetchData(); // ดึงข้อมูลออเดอร์ล่าสุด
-      // navigate(`/bill/${response.data.id}`); // อาจจะ redirect ไปหน้าบิล
+      // fetchData(); // ดึงข้อมูลออเดอร์ล่าสุด
+      navigate(`/bill/${response.data.id}`); // อาจจะ redirect ไปหน้าบิล
     } catch (err) {
       console.error(
         "Error submitting order:",
         err.response?.data || err.message
       );
+      // Alert (Error)
+      Swal.fire({
+        title: "เกิดข้อผิดพลาด!",
+        text:
+          "เกิดข้อผิดพลาดในการส่งออเดอร์: " +
+          (err.response?.data?.message || err.message),
+        icon: "error",
+      });
       setError(
         "เกิดข้อผิดพลาดในการส่งออเดอร์: " +
           (err.response?.data?.message || err.message)

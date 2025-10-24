@@ -1,7 +1,7 @@
 // restaurant-frontend/src/pages/MenuManagement.jsx
 import React, { useState, useEffect } from "react";
 import apiClient from "../apiClient";
-
+import Swal from "sweetalert2";
 function MenuManagement() {
   const [menuItems, setMenuItems] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -54,13 +54,22 @@ function MenuManagement() {
     e.preventDefault();
     try {
       setLoading(true);
-      if (form.id) {
+      const isEditing = !!form.id;
+
+      if (isEditing) {
         await apiClient.put(`/menu-items/${form.id}`, form);
-        alert("อัปเดตเมนูสำเร็จ!");
       } else {
         await apiClient.post("/menu-items", form);
-        alert("เพิ่มเมนูสำเร็จ!");
       }
+
+      // Alert (Success)
+      Swal.fire({
+        title: isEditing ? "อัปเดตเมนูสำเร็จ!" : "เพิ่มเมนูสำเร็จ!",
+        icon: "success",
+        timer: 2000,
+        showConfirmButton: false,
+      });
+
       resetForm();
       fetchData();
     } catch (err) {
@@ -68,10 +77,14 @@ function MenuManagement() {
         "Error saving menu item:",
         err.response?.data || err.message
       );
-      setError(
-        "เกิดข้อผิดพลาดในการบันทึกเมนู: " +
-          (err.response?.data?.message || err.message)
-      );
+      // Alert (Error)
+      Swal.fire({
+        title: "เกิดข้อผิดพลาด!",
+        text:
+          "เกิดข้อผิดพลาดในการบันทึกเมนู: " +
+          (err.response?.data?.message || err.message),
+        icon: "error",
+      });
     } finally {
       setLoading(false);
     }
@@ -89,22 +102,39 @@ function MenuManagement() {
   };
 
   const handleDelete = async (id) => {
-    if (window.confirm("คุณแน่ใจที่จะลบเมนูนี้?")) {
-      try {
-        setLoading(true);
-        await apiClient.delete(`/menu-items/${id}`);
-        alert("ลบเมนูสำเร็จ!");
-        fetchData();
-      } catch (err) {
-        console.error("Error deleting menu item:", err);
-        setError(
-          "เกิดข้อผิดพลาดในการลบเมนู: " +
-            (err.response?.data?.message || err.message)
-        );
-      } finally {
-        setLoading(false);
+    Swal.fire({
+      title: "คุณแน่ใจหรือไม่?",
+      text: `คุณต้องการลบเมนู "${name}"?`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#d33",
+      cancelButtonColor: "#3085d6",
+      confirmButtonText: "ใช่, ลบเลย",
+      cancelButtonText: "ยกเลิก",
+    }).then(async (result) => {
+      if (result.isConfirmed) {
+        try {
+          setLoading(true);
+          await apiClient.delete(`/menu-items/${id}`);
+
+          // Alert (Success)
+          Swal.fire("ลบแล้ว!", "เมนูของคุณถูกลบเรียบร้อย", "success");
+          fetchData();
+        } catch (err) {
+          console.error("Error deleting menu item:", err);
+          // Alert (Error)
+          Swal.fire({
+            title: "เกิดข้อผิดพลาด!",
+            text:
+              "เกิดข้อผิดพลาดในการลบเมนู: " +
+              (err.response?.data?.message || err.message),
+            icon: "error",
+          });
+        } finally {
+          setLoading(false);
+        }
       }
-    }
+    });
   };
 
   const resetForm = () => {
@@ -311,7 +341,7 @@ function MenuManagement() {
                     แก้ไข
                   </button>
                   <button
-                    onClick={() => handleDelete(item.id)}
+                    onClick={() => handleDelete(item.id, item.name)}
                     className="text-red-600 hover:text-red-800 font-medium"
                   >
                     ลบ

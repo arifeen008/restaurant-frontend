@@ -1,6 +1,7 @@
 // restaurant-frontend/src/pages/TableManagement.jsx
 import React, { useState, useEffect } from "react";
 import apiClient from "../apiClient";
+import Swal from "sweetalert2";
 
 function TableManagement() {
   const [tables, setTables] = useState([]);
@@ -46,21 +47,34 @@ function TableManagement() {
     e.preventDefault();
     try {
       setLoading(true);
-      if (form.id) {
+      const isEditing = !!form.id;
+
+      if (isEditing) {
         await apiClient.put(`/tables/${form.id}`, form);
-        alert("อัปเดตโต๊ะสำเร็จ!");
       } else {
         await apiClient.post("/tables", form);
-        alert("เพิ่มโต๊ะสำเร็จ!");
       }
+
+      // Alert (Success)
+      Swal.fire({
+        title: isEditing ? "อัปเดตโต๊ะสำเร็จ!" : "เพิ่มโต๊ะสำเร็จ!",
+        icon: "success",
+        timer: 2000,
+        showConfirmButton: false,
+      });
+
       resetForm();
       fetchTables();
     } catch (err) {
       console.error("Error saving table:", err.response?.data || err.message);
-      setError(
-        "เกิดข้อผิดพลาดในการบันทึกโต๊ะ: " +
-          (err.response?.data?.message || err.message)
-      );
+      // Alert (Error)
+      Swal.fire({
+        title: "เกิดข้อผิดพลาด!",
+        text:
+          "เกิดข้อผิดพลาดในการบันทึกโต๊ะ: " +
+          (err.response?.data?.message || err.message),
+        icon: "error",
+      });
     } finally {
       setLoading(false);
     }
@@ -76,25 +90,40 @@ function TableManagement() {
   };
 
   const handleDelete = async (id) => {
-    if (window.confirm("คุณแน่ใจที่จะลบโต๊ะนี้? (ต้องว่างก่อนลบ)")) {
-      try {
-        setLoading(true);
-        await apiClient.delete(`/tables/${id}`);
-        alert("ลบโต๊ะสำเร็จ!");
-        fetchTables();
-      } catch (err) {
-        console.error(
-          "Error deleting table:",
-          err.response?.data || err.message
-        );
-        setError(
-          "เกิดข้อผิดพลาดในการลบโต๊ะ: " +
-            (err.response?.data?.message || err.message)
-        );
-      } finally {
-        setLoading(false);
+    // Confirm (Delete Item)
+    Swal.fire({
+      title: "คุณแน่ใจหรือไม่?",
+      text: `คุณต้องการลบโต๊ะ "${name}"? (ต้องเป็นโต๊ะว่างเท่านั้น)`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#d33",
+      cancelButtonColor: "#3085d6",
+      confirmButtonText: "ใช่, ลบเลย",
+      cancelButtonText: "ยกเลิก",
+    }).then(async (result) => {
+      if (result.isConfirmed) {
+        try {
+          setLoading(true);
+          await apiClient.delete(`/tables/${id}`);
+
+          // Alert (Success)
+          Swal.fire("ลบแล้ว!", "โต๊ะของคุณถูกลบเรียบร้อย", "success");
+          fetchTables();
+        } catch (err) {
+          console.error("Error deleting table:", err);
+          // Alert (Error)
+          Swal.fire({
+            title: "เกิดข้อผิดพลาด!",
+            text:
+              "เกิดข้อผิดพลาดในการลบโต๊ะ: " +
+              (err.response?.data?.message || err.message),
+            icon: "error",
+          });
+        } finally {
+          setLoading(false);
+        }
       }
-    }
+    });
   };
 
   const resetForm = () => {
@@ -277,7 +306,7 @@ function TableManagement() {
                     แก้ไข
                   </button>
                   <button
-                    onClick={() => handleDelete(table.id)}
+                    onClick={() => handleDelete(table.id, table.name)}
                     className="text-red-600 hover:text-red-800 font-medium"
                   >
                     ลบ
