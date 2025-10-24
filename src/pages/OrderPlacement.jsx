@@ -16,6 +16,7 @@ function OrderPlacement() {
 
   useEffect(() => {
     fetchData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tableId]); // ดึงข้อมูลเมื่อ tableId เปลี่ยน
 
   const fetchData = async () => {
